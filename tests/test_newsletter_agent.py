@@ -87,7 +87,7 @@ def test_generate_newsletter_creates_topic_specific_context_and_flow(monkeypatch
         title="Unselected quantum article",
         url="https://example.com/quantum",
         source_name="Example Research",
-        source_type=SourceType.RESEARCH_PAPER,
+        source_type=SourceType.WEB,
         category=ArticleCategory.CRYPTOGRAPHY,
         description="A separate quantum cryptography topic.",
         relevance_score=60,
