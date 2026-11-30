@@ -9,6 +9,12 @@ from app.prompts.relevance_prompts import RELEVANCE_PROMPT
 
 logger = logging.getLogger(__name__)
 
+MAX_AI_EVALUATIONS = 20
+
+
+def _is_research_paper(article: Article) -> bool:
+    return str(article.source_type) == "research_paper"
+
 
 def evaluate_relevance(article: Article) -> Article:
     """Evaluate the candidate's relevance using the LLM."""
@@ -55,33 +61,42 @@ def evaluate_relevance(article: Article) -> Article:
 def filter_relevant_articles(
     articles: list[Article],
 ) -> list[Article]:
-    """Score, evaluate and filter candidates by minimum relevance."""
+    """
+    Score, evaluate and filter candidates by minimum relevance.
+
+    Research papers bypass the inexpensive keyword-only gate so a relevant
+    paper with unusual terminology can still receive an LLM assessment.
+    The LLM, not the source label, makes the final relevance decision.
+    """
 
     settings = get_settings()
-    candidates = [
-        article
-        for article in score_articles(articles)
-        if article.relevance_score >= settings.MIN_RELEVANCE_SCORE
+    scored = score_articles(articles)
+
+    papers = [
+        item for item in scored
+        if _is_research_paper(item)
+    ]
+    other_candidates = [
+        item for item in scored
+        if not _is_research_paper(item)
+        and item.relevance_score >= settings.MIN_RELEVANCE_SCORE
     ]
 
-    if not candidates:
-        return []
-
-    # Give research papers a place in the LLM review budget.
-    candidates.sort(
-        key=lambda item: (
-            str(item.source_type) == "research_paper",
-            item.relevance_score,
-        ),
+    # Reserve the review budget for research papers first, then other items.
+    candidates = sorted(
+        papers,
+        key=lambda item: item.relevance_score,
         reverse=True,
-    )
+    ) + other_candidates
 
-    max_ai_evaluations = 10
     evaluated_articles = []
 
     for index, article in enumerate(candidates):
-        if index >= max_ai_evaluations:
-            evaluated_articles.append(article)
+        if index >= MAX_AI_EVALUATIONS:
+            # Candidates beyond the LLM budget need to pass the deterministic
+            # threshold; do not publish an unreviewed low-keyword-score paper.
+            if article.relevance_score >= settings.MIN_RELEVANCE_SCORE:
+                evaluated_articles.append(article)
             continue
 
         try:
@@ -94,12 +109,15 @@ def filter_relevant_articles(
                 article.title,
                 exc,
             )
-            evaluated_articles.append(article)
+            # Fail closed for low-keyword-score papers; retain only candidates
+            # that independently met the deterministic threshold.
+            if article.relevance_score >= settings.MIN_RELEVANCE_SCORE:
+                evaluated_articles.append(article)
 
     return sorted(
         evaluated_articles,
         key=lambda item: (
-            str(item.source_type) == "research_paper",
+            _is_research_paper(item),
             item.relevance_score,
         ),
         reverse=True,
