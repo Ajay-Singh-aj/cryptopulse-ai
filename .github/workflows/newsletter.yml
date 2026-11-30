@@ -1,9 +1,9 @@
-
 name: CryptoPulse AI Newsletter
 
 on:
   schedule:
-    - cron: "30 5 * * 1,3,5"
+    # 11:15 AM Asia/Kolkata every Monday = 05:45 UTC Monday.
+    - cron: "45 5 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -36,11 +36,11 @@ jobs:
 
       - name: Create environment file
         env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
-          EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
-          EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+          TAVILY_API_KEY: \${{ secrets.TAVILY_API_KEY }}
+          EMAIL_SENDER: \${{ secrets.EMAIL_SENDER }}
+          EMAIL_PASSWORD: \${{ secrets.EMAIL_PASSWORD }}
+          DATABASE_URL: \${{ secrets.DATABASE_URL }}
           LLM_MODEL: openai/gpt-oss-120b
           DRY_RUN: "false"
         run: |
@@ -83,12 +83,3 @@ jobs:
 
       - name: Run CryptoPulse AI
         run: python -m scripts.run_local
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cryptopulse-logs
-          path: logs/
-          if-no-files-found: ignore
-          retention-days: 7
