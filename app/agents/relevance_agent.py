@@ -1,4 +1,3 @@
-
 import json
 import logging
 
@@ -12,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 def evaluate_relevance(article: Article) -> Article:
-    """Evaluate an article's relevance using the LLM."""
+    """Evaluate the candidate's relevance using the LLM."""
 
     prompt = RELEVANCE_PROMPT.format(
         title=article.title[:300],
@@ -24,26 +23,21 @@ def evaluate_relevance(article: Article) -> Article:
         prompt,
         config={"max_tokens": 300},
     )
-
     output = response.content
 
     if not isinstance(output, str):
         raise ValueError("Unexpected LLM response format.")
 
+    fence = chr(96) * 3
     output = (
         output.strip()
-        .removeprefix("```json")
-        .removesuffix("```")
+        .removeprefix(fence + "json")
+        .removesuffix(fence)
         .strip()
     )
-
     result = json.loads(output)
 
-    score = max(
-        0,
-        min(100, int(result["relevance_score"])),
-    )
-
+    score = max(0, min(100, int(result["relevance_score"])))
     category = ArticleCategory(result["category"])
 
     return article.model_copy(
@@ -61,11 +55,9 @@ def evaluate_relevance(article: Article) -> Article:
 def filter_relevant_articles(
     articles: list[Article],
 ) -> list[Article]:
-    """Score articles and filter by minimum relevance."""
+    """Score, evaluate and filter candidates by minimum relevance."""
 
     settings = get_settings()
-
-    # First stage: inexpensive keyword-based scoring.
     candidates = [
         article
         for article in score_articles(articles)
@@ -75,33 +67,40 @@ def filter_relevant_articles(
     if not candidates:
         return []
 
-    # Limit the number of AI evaluations per run.
-    max_ai_evaluations = 5
-    relevant_articles = []
+    # Give research papers a place in the LLM review budget.
+    candidates.sort(
+        key=lambda item: (
+            str(item.source_type) == "research_paper",
+            item.relevance_score,
+        ),
+        reverse=True,
+    )
+
+    max_ai_evaluations = 10
+    evaluated_articles = []
 
     for index, article in enumerate(candidates):
         if index >= max_ai_evaluations:
-            relevant_articles.append(article)
+            evaluated_articles.append(article)
             continue
 
         try:
             evaluated = evaluate_relevance(article)
-
             if evaluated.relevance_score >= settings.MIN_RELEVANCE_SCORE:
-                relevant_articles.append(evaluated)
-
+                evaluated_articles.append(evaluated)
         except Exception as exc:
             logger.warning(
                 "AI relevance evaluation failed for %s: %s",
                 article.title,
                 exc,
             )
-
-            # Preserve the keyword score if AI evaluation fails.
-            relevant_articles.append(article)
+            evaluated_articles.append(article)
 
     return sorted(
-        relevant_articles,
-        key=lambda item: item.relevance_score,
+        evaluated_articles,
+        key=lambda item: (
+            str(item.source_type) == "research_paper",
+            item.relevance_score,
+        ),
         reverse=True,
     )

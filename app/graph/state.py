@@ -1,4 +1,3 @@
-
 from typing import TypedDict
 
 from app.schemas.article import Article
@@ -14,10 +13,13 @@ class CryptoPulseState(TypedDict, total=False):
     raw_results: list[dict]
     articles: list[Article]
     research_errors: list[str]
+    source_diagnostics: dict
+    weekly_filter_diagnostics: dict
 
     # Processing
     relevant_articles: list[Article]
     verified_articles: list[Article]
+    verification_diagnostics: dict
     analyzed_articles: list[Article]
 
     # Newsletter

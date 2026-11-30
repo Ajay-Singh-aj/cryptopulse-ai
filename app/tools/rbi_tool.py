@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 
 import feedparser
 
@@ -7,11 +8,18 @@ RBI_FEEDS = {
 }
 
 
+def _published_datetime(entry):
+    parsed = entry.get("published_parsed") or entry.get("updated_parsed")
+    if not parsed:
+        return None
+    return datetime(*parsed[:6], tzinfo=timezone.utc)
+
+
 def search_rbi(
     max_results: int = 10,
     feed_type: str = "notifications",
 ) -> list[dict]:
-    """Retrieve official RBI notifications or press releases."""
+    """Retrieve official RBI notifications or press releases with dates."""
 
     if feed_type not in RBI_FEEDS:
         raise ValueError(
@@ -19,12 +27,10 @@ def search_rbi(
         )
 
     feed = feedparser.parse(RBI_FEEDS[feed_type])
-
     if feed.bozo and not feed.entries:
         raise RuntimeError("Unable to retrieve RBI RSS feed")
 
     results = []
-
     for entry in feed.entries[:max_results]:
         results.append({
             "title": entry.get("title", "Untitled"),
@@ -32,7 +38,7 @@ def search_rbi(
             "source_name": "Reserve Bank of India",
             "source_type": "official_announcement",
             "description": entry.get("summary", ""),
-            "published_at": entry.get("published"),
+            "published_at": _published_datetime(entry),
         })
 
     return results

@@ -1,11 +1,8 @@
-
 from app.config import get_settings
 from app.config.logging_config import setup_logging, get_logger
 from app.database import get_connection, create_tables
 from app.graph.workflow import crypto_pulse_workflow
-from app.services.newsletter_service import create_newsletter
 from app.services.render_service import render_newsletter_html
-from app.database import save_newsletter
 from app.services.delivery_service import deliver_newsletter
 
 
@@ -18,40 +15,53 @@ def main():
     logger.info("Dry run mode: %s", settings.DRY_RUN)
 
     try:
-        # Initialize database.
+        # The database is used for the recipient directory only.
         with get_connection() as connection:
             create_tables(connection)
 
-        logger.info("Database initialized.")
-
-        # Generate newsletter.
         result = crypto_pulse_workflow.invoke({})
-        newsletter = result.get("newsletter")
 
+        logger.info(
+            "Research source diagnostics: %s",
+            result.get("source_diagnostics", {}),
+        )
+        logger.info(
+            "Weekly filter diagnostics: %s",
+            result.get("weekly_filter_diagnostics", {}),
+        )
+        logger.info(
+            "Verification diagnostics: %s",
+            result.get("verification_diagnostics", {}),
+        )
+
+        newsletter = result.get("newsletter")
         if not newsletter:
             logger.warning("No newsletter was generated.")
             return
 
         if newsletter.total_articles == 0:
-            logger.warning("Newsletter contains no articles. Delivery skipped.")
+            logger.warning(
+                "No eligible, verified items were found in the reporting window. "
+                "Delivery skipped."
+            )
             return
 
-        logger.info("Newsletter generated.")
-        logger.info("Issue ID: %s", newsletter.issue_id)
-        logger.info("Articles: %s", newsletter.total_articles)
+        logger.info(
+            "Newsletter generated with %s selected item(s).",
+            newsletter.total_articles,
+        )
 
-        # Save only during dry run; never send emails.
         if settings.DRY_RUN:
-            html_content = render_newsletter_html(newsletter)
-            save_newsletter(newsletter, html_content=html_content)
-            logger.info("Dry run completed. Newsletter saved; no emails sent.")
+            # Render for validation only; do not save newsletter HTML or research data.
+            render_newsletter_html(newsletter)
+            logger.info(
+                "Dry run completed. No email sent and no newsletter content stored."
+            )
             return
 
-        # Live delivery.
         delivery_result = deliver_newsletter(newsletter)
-
         logger.info("Delivery completed.")
-        logger.info("Total subscribers: %s", delivery_result["total"])
+        logger.info("Total recipients: %s", delivery_result["total"])
         logger.info("Successfully sent: %s", delivery_result["sent"])
         logger.info("Failed: %s", delivery_result["failed"])
 

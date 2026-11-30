@@ -1,4 +1,3 @@
-
 domains:
 
   cryptography:
@@ -24,6 +23,22 @@ domains:
       - secure_authentication
       - transaction_security
       - payment_fraud_prevention
+
+  fintech_security:
+    enabled: true
+    priority: high
+    subtopics:
+      - banking_security
+      - financial_api_security
+      - payment_gateway_security
+      - mobile_banking_security
+      - open_banking_security
+      - financial_data_protection
+      - fraud_detection_and_prevention
+      - cloud_security_in_financial_services
+      - third_party_and_supply_chain_risk
+      - transaction_monitoring
+      - identity_and_access_management
 
   fintech_regulation:
     enabled: true
@@ -52,5 +67,5 @@ content_preferences:
   technical_explainers: true
 
 newsletter:
-  max_articles: 10
+  max_articles: 1
   min_relevance_score: 60

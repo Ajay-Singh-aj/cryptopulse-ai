@@ -1,4 +1,3 @@
-
 import arxiv
 
 from app.config import get_settings
@@ -15,12 +14,9 @@ def get_arxiv_client() -> arxiv.Client:
 
 
 def search_arxiv(query: str, max_results: int | None = None) -> list[dict]:
-    """
-    Search arXiv and return normalized research paper metadata.
-    """
+    """Search arXiv and return normalized research-paper metadata."""
 
     settings = get_settings()
-
     client = get_arxiv_client()
 
     search = arxiv.Search(
@@ -37,6 +33,7 @@ def search_arxiv(query: str, max_results: int | None = None) -> list[dict]:
             "title": result.title,
             "url": result.entry_id,
             "source_name": "arXiv",
+            "source_type": "research_paper",
             "authors": [author.name for author in result.authors],
             "description": result.summary,
             "published_at": result.published,

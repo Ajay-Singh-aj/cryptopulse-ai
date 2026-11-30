@@ -1,11 +1,6 @@
-
 import logging
 
-from app.database.repository import (
-    get_active_subscribers,
-    record_delivery,
-    save_newsletter,
-)
+from app.database.repository import get_active_subscribers
 from app.services.email_service import send_email
 from app.services.render_service import render_newsletter_html
 from app.schemas.newsletter import Newsletter
@@ -14,32 +9,26 @@ logger = logging.getLogger(__name__)
 
 
 def deliver_newsletter(newsletter: Newsletter) -> dict:
-    """Render and deliver a newsletter to active subscribers."""
+    """
+    Deliver a transient newsletter without persisting its content or history.
+
+    Subscriber addresses remain in the subscriber directory. The generated
+    newsletter HTML, article data and per-recipient delivery records are not
+    written to the application database.
+    """
 
     subscribers = get_active_subscribers()
 
     if not subscribers:
         logger.warning("No active subscribers found.")
-        return {
-            "total": 0,
-            "sent": 0,
-            "failed": 0,
-        }
+        return {"total": 0, "sent": 0, "failed": 0}
 
     html_content = render_newsletter_html(newsletter)
-
-    newsletter_id = save_newsletter(
-        newsletter,
-        html_content=html_content,
-    )
-
     sent = 0
     failed = 0
 
     for subscriber in subscribers:
-        subscriber_id = subscriber["id"]
         email = subscriber["email"]
-
         try:
             send_email(
                 subject=newsletter.title,
@@ -50,26 +39,11 @@ def deliver_newsletter(newsletter: Newsletter) -> dict:
                     f"{newsletter.introduction or ''}"
                 ),
             )
-
-            record_delivery(
-                newsletter_id=newsletter_id,
-                subscriber_id=subscriber_id,
-                status="sent",
-            )
-
             sent += 1
-            logger.info("Newsletter sent to %s", email)
-
-        except Exception as exc:
-            record_delivery(
-                newsletter_id=newsletter_id,
-                subscriber_id=subscriber_id,
-                status="failed",
-                error_message=str(exc),
-            )
-
+            logger.info("Newsletter accepted for recipient delivery.")
+        except Exception:
             failed += 1
-            logger.exception("Delivery failed for %s", email)
+            logger.exception("Newsletter delivery failed for one recipient.")
 
     return {
         "total": len(subscribers),
