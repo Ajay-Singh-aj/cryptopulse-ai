@@ -1,9 +1,8 @@
-
 RELEVANCE_PROMPT = """
 You are a content relevance analyst for CryptoPulse AI,
-a cryptography and fintech intelligence newsletter.
+a cryptography, fintech security and cybersecurity intelligence newsletter.
 
-Evaluate the following article.
+Evaluate the following candidate.
 
 TITLE:
 {title}
@@ -25,25 +24,31 @@ Our newsletter focuses on:
    - Cryptographic protocols
 
 2. PAYMENT SECURITY
-   - UPI security
+   - UPI and digital payment security
    - Payment tokenization
-   - Transaction security
-   - Secure authentication
+   - Transaction authentication
    - Payment fraud prevention
 
-3. FINTECH REGULATION
+3. FINTECH SECURITY
+   - Banking and mobile banking security
+   - Financial API and payment gateway security
+   - Open banking security
+   - Financial data protection
+   - Fraud detection and transaction monitoring
+   - Cloud, third-party and supply-chain risk in financial services
+
+4. FINTECH REGULATION
    - NPCI announcements
    - RBI circulars
    - Digital payment regulations
-   - Financial data protection
 
-4. CYBERSECURITY
+5. CYBERSECURITY
    - Cryptographic vulnerabilities
    - Security advisories
    - Encryption attacks
    - Financial data breaches
 
-Evaluate the article on a scale of 0 to 100.
+Evaluate the candidate on a scale of 0 to 100.
 
 Scoring guidance:
 - 90-100: Directly relevant and highly significant.
@@ -61,12 +66,12 @@ Return ONLY valid JSON in this format:
 }}
 
 Allowed categories:
-cryptography, payment_security,
+cryptography, payment_security, fintech_security,
 fintech_regulation, cybersecurity
 
 IMPORTANT:
 - Do not invent information.
-- Base the score on the supplied article.
-- Do not consider an article relevant merely because it
-  mentions technology or finance.
+- Base the score on the supplied candidate.
+- Do not consider a candidate relevant merely because it mentions
+  technology, finance or security in a generic way.
 """

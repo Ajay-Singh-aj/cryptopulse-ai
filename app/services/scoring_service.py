@@ -1,4 +1,3 @@
-
 from app.schemas.article import Article
 
 
@@ -21,6 +20,20 @@ KEYWORDS = {
         "authentication",
         "payment fraud",
     ],
+    "fintech_security": [
+        "fintech security",
+        "financial cybersecurity",
+        "banking security",
+        "mobile banking",
+        "financial api",
+        "payment gateway security",
+        "open banking security",
+        "financial data protection",
+        "fraud detection",
+        "transaction monitoring",
+        "third-party risk",
+        "cloud security in financial services",
+    ],
     "fintech_regulation": [
         "npci",
         "rbi",
@@ -40,7 +53,7 @@ KEYWORDS = {
 
 
 def score_article(article: Article) -> int:
-    """Calculate an article's relevance score from 0 to 100."""
+    """Calculate a deterministic first-pass relevance score from 0 to 100."""
 
     text = " ".join([
         article.title or "",
@@ -51,14 +64,11 @@ def score_article(article: Article) -> int:
     category = str(article.category)
     category_keywords = KEYWORDS.get(category, [])
 
-    score = 30  # Base score for a candidate article.
-
-    # Reward matches in the article's category.
+    score = 30
     for keyword in category_keywords:
         if keyword in text:
             score += 10
 
-    # Give additional weight to highly relevant technical terms.
     high_priority_terms = [
         "post-quantum",
         "zero-knowledge",
@@ -66,6 +76,10 @@ def score_article(article: Article) -> int:
         "upi security",
         "payment security",
         "cyber resilience",
+        "financial cybersecurity",
+        "fintech security",
+        "banking security",
+        "payment gateway security",
     ]
 
     for keyword in high_priority_terms:
@@ -78,14 +92,12 @@ def score_article(article: Article) -> int:
 def score_articles(articles: list[Article]) -> list[Article]:
     """Return articles with updated relevance scores."""
 
-    scored_articles = []
-
-    for article in articles:
-        score = score_article(article)
-
-        scored_articles.append(
-            article.model_copy(update={"relevance_score": score})
+    scored_articles = [
+        article.model_copy(
+            update={"relevance_score": score_article(article)}
         )
+        for article in articles
+    ]
 
     return sorted(
         scored_articles,
