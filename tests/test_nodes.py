@@ -2,6 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from app.graph import nodes
+from app.schemas.article import Article, ArticleCategory, SourceType
 
 
 def test_research_node_filters_to_previous_complete_week(monkeypatch):
@@ -59,3 +60,38 @@ def test_research_node_filters_to_previous_complete_week(monkeypatch):
     assert result["weekly_filter_diagnostics"]["excluded_results"] == 2
     assert result["weekly_filter_diagnostics"]["missing_publication_dates"] == 1
     assert result["source_diagnostics"]["arxiv"]["status"] == "results_found"
+
+
+def test_analysis_node_excludes_the_previous_send_and_analyzes_the_alternative(monkeypatch):
+    previous = {
+        "title": "Previously emailed paper",
+        "url": "https://arxiv.org/abs/2611.22222",
+        "sent_day": "monday",
+    }
+    old_article = Article(
+        title="Previously emailed paper",
+        url="https://arxiv.org/abs/2611.22222",
+        source_name="arXiv",
+        source_type=SourceType.RESEARCH_PAPER,
+        category=ArticleCategory.CRYPTOGRAPHY,
+        verified=True,
+    )
+    alternative = Article(
+        title="Different new research paper",
+        url="https://arxiv.org/abs/2611.33333",
+        source_name="arXiv",
+        source_type=SourceType.RESEARCH_PAPER,
+        category=ArticleCategory.CRYPTOGRAPHY,
+        verified=True,
+    )
+
+    monkeypatch.setattr(nodes, "get_last_sent_article", lambda: previous)
+    monkeypatch.setattr(nodes, "analyze_articles", lambda articles: articles)
+
+    result = nodes.analysis_node({
+        "verified_articles": [old_article, alternative],
+    })
+
+    assert result["analyzed_articles"] == [alternative]
+    assert result["repeat_filter_diagnostics"]["repeated_candidates_excluded"] == 1
+    assert result["repeat_filter_diagnostics"]["previous_send_day"] == "monday"

@@ -523,23 +523,30 @@ python -m pytest -v
 
 # 12. Newsletter Schedule
 
-The intended newsletter schedule is:
+The automated newsletter schedule is:
 
 | Day | Time |
 |---|---|
-| Monday | 11:00 AM IST |
-| Wednesday | 11:00 AM IST |
-| Friday | 11:00 AM IST |
-
-The GitHub Actions workflow will be configured to execute on this schedule.
+| Monday | 11:15 AM IST |
+| Wednesday | 11:15 AM IST |
 
 GitHub Actions uses UTC for scheduled cron expressions.
 
-11:00 AM IST = 05:30 UTC.
+11:15 AM IST = 05:45 UTC.
+
+Both issues use the same previous complete Monday-to-Monday publication window. The Wednesday issue does not widen the reporting period.
+
+## Consecutive-issue repeat protection
+
+- Monday excludes the latest article reference saved by Wednesday's previous issue.
+- After at least one recipient's email is accepted by SMTP, Monday replaces the saved reference with its selected article.
+- Wednesday excludes the reference saved by Monday.
+- After a successful Wednesday send, Wednesday replaces the Monday reference.
+- If no eligible alternative remains, the newsletter is not sent rather than knowingly repeating the previous lead article.
+
+Only one row is retained in `newsletter_last_sent_article`, containing the latest sent article's title, URL, send day and timestamp. It is replaced after the next successful send. Newsletter HTML, summaries, research content and per-recipient delivery history are not stored by this repeat-prevention feature.
 
 Scheduled runs may be delayed by GitHub during periods of high load.
-
----
 
 # 13. Troubleshooting
 
