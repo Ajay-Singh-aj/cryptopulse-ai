@@ -50,8 +50,8 @@ class Settings(BaseSettings):
 
     # Newsletter
     NEWSLETTER_HOUR: int = Field(default=11, ge=0, le=23)
-    NEWSLETTER_MINUTE: int = Field(default=0, ge=0, le=59)
-    NEWSLETTER_DAYS: list[int] = [0, 2, 4]
+    NEWSLETTER_MINUTE: int = Field(default=15, ge=0, le=59)
+    NEWSLETTER_DAYS: list[int] = [0, 2]
 
     MAX_ARTICLES_PER_NEWSLETTER: int = Field(default=1, ge=1, le=30)
     MIN_RELEVANCE_SCORE: int = Field(default=60, ge=0, le=100)

@@ -1,4 +1,3 @@
-
 def create_tables(connection) -> None:
     """Create CryptoPulse AI database tables."""
 
@@ -43,12 +42,30 @@ def create_tables(connection) -> None:
             )
             """,
             """
+            CREATE TABLE IF NOT EXISTS newsletter_last_sent_article (
+                singleton_id SMALLINT PRIMARY KEY CHECK (singleton_id = 1),
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                sent_day TEXT NOT NULL
+                    CHECK (sent_day IN ('monday', 'wednesday')),
+                sent_at TIMESTAMPTZ NOT NULL
+            )
+            """,
+            """
             CREATE INDEX IF NOT EXISTS idx_subscribers_active
             ON subscribers(is_active)
             """,
             """
             CREATE INDEX IF NOT EXISTS idx_newsletters_issue_date
             ON newsletters(issue_date)
+            """,
+            """
+            ALTER TABLE newsletter_last_sent_article
+            ENABLE ROW LEVEL SECURITY
+            """,
+            """
+            REVOKE ALL ON TABLE newsletter_last_sent_article
+            FROM anon, authenticated
             """,
         ]
 
@@ -91,6 +108,15 @@ def create_tables(connection) -> None:
                 FOREIGN KEY (newsletter_id) REFERENCES newsletters(id),
                 FOREIGN KEY (subscriber_id) REFERENCES subscribers(id),
                 UNIQUE (newsletter_id, subscriber_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS newsletter_last_sent_article (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                title TEXT NOT NULL,
+                url TEXT NOT NULL,
+                sent_day TEXT NOT NULL
+                    CHECK (sent_day IN ('monday', 'wednesday')),
+                sent_at TEXT NOT NULL
             );
 
             CREATE INDEX IF NOT EXISTS idx_subscribers_active

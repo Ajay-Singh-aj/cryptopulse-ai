@@ -5,8 +5,10 @@ from app.agents.relevance_agent import filter_relevant_articles
 from app.agents.verification_agent import verify_articles
 from app.agents.analysis_agent import analyze_articles
 from app.agents.newsletter_agent import generate_newsletter
+from app.database.repository import get_last_sent_article
 
 from app.schemas.article import Article, ArticleCategory, SourceType
+from app.services.article_memory_service import exclude_previously_sent_article
 from app.services.freshness_service import (
     filter_articles_to_window,
     get_previous_week_window,
@@ -172,15 +174,41 @@ def verification_node(state: dict) -> dict:
 
 
 def analysis_node(state: dict) -> dict:
-    """Analyze only source-verified results."""
+    """Exclude the previous issue's article, then analyze alternatives."""
 
     articles = [
         article
         for article in state.get("verified_articles", [])
         if article.verified
     ]
-    analyzed = analyze_articles(articles)
-    return {"analyzed_articles": analyzed}
+
+    previous_article = get_last_sent_article()
+    remaining, repeat_count = exclude_previously_sent_article(
+        articles,
+        previous_article,
+    )
+
+    if previous_article:
+        logger.info(
+            "Repeat filter excluded %s previously sent candidate(s); "
+            "previous send day: %s",
+            repeat_count,
+            previous_article.get("sent_day"),
+        )
+
+    analyzed = analyze_articles(remaining)
+    return {
+        "analyzed_articles": analyzed,
+        "repeat_filter_diagnostics": {
+            "previous_send_found": previous_article is not None,
+            "previous_send_day": (
+                previous_article.get("sent_day")
+                if previous_article else None
+            ),
+            "repeated_candidates_excluded": repeat_count,
+            "remaining_candidates": len(remaining),
+        },
+    }
 
 
 def newsletter_node(state: dict) -> dict:

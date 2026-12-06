@@ -21,6 +21,7 @@ class CryptoPulseState(TypedDict, total=False):
     verified_articles: list[Article]
     verification_diagnostics: dict
     analyzed_articles: list[Article]
+    repeat_filter_diagnostics: dict
 
     # Newsletter
     newsletter: Newsletter

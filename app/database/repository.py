@@ -3,6 +3,7 @@ import json
 from datetime import datetime, timezone
 
 from app.database.connection import get_connection
+from app.schemas.article import Article
 from app.schemas.newsletter import Newsletter
 from app.schemas.subscriber import Subscriber
 
@@ -68,6 +69,85 @@ def get_active_subscribers() -> list[dict]:
         ).fetchall()
 
         return [dict(row) for row in rows]
+
+
+def get_last_sent_article() -> dict | None:
+    """Return the single previous newsletter article reference, if present."""
+
+    with get_connection() as connection:
+        query = """
+            SELECT title, url, sent_day, sent_at
+            FROM newsletter_last_sent_article
+            WHERE singleton_id = 1
+        """
+
+        if _is_postgres(connection):
+            with connection.cursor() as cursor:
+                cursor.execute(query)
+                return cursor.fetchone()
+
+        row = connection.execute(query).fetchone()
+        return dict(row) if row else None
+
+
+def save_last_sent_article(article: Article, sent_day: str) -> None:
+    """
+    Replace the previous send reference with the article just emailed.
+
+    Only one row is retained so Monday replaces Wednesday and Wednesday
+    replaces Monday. Newsletter HTML, summaries and delivery history are
+    not stored here.
+    """
+
+    sent_day = sent_day.strip().lower()
+    if sent_day not in {"monday", "wednesday"}:
+        raise ValueError("sent_day must be 'monday' or 'wednesday'")
+
+    sent_at = datetime.now(timezone.utc)
+    values = (
+        str(article.title),
+        str(article.url),
+        sent_day,
+        sent_at,
+    )
+
+    with get_connection() as connection:
+        if _is_postgres(connection):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO newsletter_last_sent_article (
+                        singleton_id, title, url, sent_day, sent_at
+                    ) VALUES (1, %s, %s, %s, %s)
+                    ON CONFLICT (singleton_id)
+                    DO UPDATE SET
+                        title = EXCLUDED.title,
+                        url = EXCLUDED.url,
+                        sent_day = EXCLUDED.sent_day,
+                        sent_at = EXCLUDED.sent_at
+                    """,
+                    values,
+                )
+        else:
+            connection.execute(
+                """
+                INSERT INTO newsletter_last_sent_article (
+                    singleton_id, title, url, sent_day, sent_at
+                ) VALUES (1, ?, ?, ?, ?)
+                ON CONFLICT (singleton_id)
+                DO UPDATE SET
+                    title = excluded.title,
+                    url = excluded.url,
+                    sent_day = excluded.sent_day,
+                    sent_at = excluded.sent_at
+                """,
+                (
+                    values[0],
+                    values[1],
+                    values[2],
+                    sent_at.isoformat(),
+                ),
+            )
 
 
 def save_newsletter(
