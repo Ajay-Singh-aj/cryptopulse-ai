@@ -1,4 +1,4 @@
- 
+
 from app.database.connection import get_connection, get_database_path
 from app.database.models import create_tables
 from app.database.repository import (
