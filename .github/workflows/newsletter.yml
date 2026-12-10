@@ -7,6 +7,15 @@ on:
     # even when GitHub starts a scheduled run after midnight local time.
     - cron: "45 5 * * 1"
     - cron: "45 5 * * 3"
+  workflow_dispatch:
+    inputs:
+      issue_day:
+        description: "Issue slot to send (choose Wednesday to recover the missed Dec 9 issue)"
+        type: choice
+        required: true
+        options:
+          - monday
+          - wednesday
 
 permissions:
   contents: read
@@ -43,7 +52,7 @@ jobs:
           EMAIL_SENDER: ${{ secrets.EMAIL_SENDER }}
           EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          NEWSLETTER_SCHEDULE_DAY: ${{ github.event.schedule == '45 5 * * 1' && 'monday' || (github.event.schedule == '45 5 * * 3' && 'wednesday' || '') }}
+          NEWSLETTER_SCHEDULE_DAY: ${{ (github.event_name == 'schedule' && (github.event.schedule == '45 5 * * 1' && 'monday' || 'wednesday')) || inputs.issue_day || '' }}
           LLM_MODEL: openai/gpt-oss-120b
           DRY_RUN: "false"
         run: |
