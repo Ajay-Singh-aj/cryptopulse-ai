@@ -52,6 +52,19 @@ def create_tables(connection) -> None:
             )
             """,
             """
+            CREATE TABLE IF NOT EXISTS newsletter_issue_dispatches (
+                issue_date DATE PRIMARY KEY,
+                send_day TEXT NOT NULL
+                    CHECK (send_day IN ('monday', 'wednesday')),
+                status TEXT NOT NULL
+                    CHECK (status IN ('sending', 'sent', 'partial')),
+                started_at TIMESTAMPTZ NOT NULL,
+                completed_at TIMESTAMPTZ,
+                sent_count INTEGER NOT NULL DEFAULT 0,
+                failed_count INTEGER NOT NULL DEFAULT 0
+            )
+            """,
+            """
             CREATE INDEX IF NOT EXISTS idx_subscribers_active
             ON subscribers(is_active)
             """,
@@ -65,6 +78,14 @@ def create_tables(connection) -> None:
             """,
             """
             REVOKE ALL ON TABLE newsletter_last_sent_article
+            FROM anon, authenticated
+            """,
+            """
+            ALTER TABLE newsletter_issue_dispatches
+            ENABLE ROW LEVEL SECURITY
+            """,
+            """
+            REVOKE ALL ON TABLE newsletter_issue_dispatches
             FROM anon, authenticated
             """,
         ]
@@ -117,6 +138,18 @@ def create_tables(connection) -> None:
                 sent_day TEXT NOT NULL
                     CHECK (sent_day IN ('monday', 'wednesday')),
                 sent_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS newsletter_issue_dispatches (
+                issue_date TEXT PRIMARY KEY,
+                send_day TEXT NOT NULL
+                    CHECK (send_day IN ('monday', 'wednesday')),
+                status TEXT NOT NULL
+                    CHECK (status IN ('sending', 'sent', 'partial')),
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                sent_count INTEGER NOT NULL DEFAULT 0,
+                failed_count INTEGER NOT NULL DEFAULT 0
             );
 
             CREATE INDEX IF NOT EXISTS idx_subscribers_active
