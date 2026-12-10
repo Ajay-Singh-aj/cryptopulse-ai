@@ -1,4 +1,4 @@
-
+ 
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     NEWSLETTER_HOUR: int = Field(default=11, ge=0, le=23)
     NEWSLETTER_MINUTE: int = Field(default=15, ge=0, le=59)
     NEWSLETTER_DAYS: list[int] = [0, 2]
+    NEWSLETTER_SCHEDULE_DAY: str = ""
 
     MAX_ARTICLES_PER_NEWSLETTER: int = Field(default=1, ge=1, le=30)
     MIN_RELEVANCE_SCORE: int = Field(default=60, ge=0, le=100)
