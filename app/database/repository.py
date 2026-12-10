@@ -1,6 +1,6 @@
-
+ 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from app.database.connection import get_connection
 from app.schemas.article import Article
@@ -90,6 +90,207 @@ def get_last_sent_article() -> dict | None:
         return dict(row) if row else None
 
 
+def claim_newsletter_issue(issue_date: date, send_day: str) -> bool:
+    """
+    Atomically claim a scheduled issue before the first SMTP submission.
+
+    The date primary key makes retries and duplicate schedule events
+    idempotent. A claim left in 'sending' after an interrupted delivery is
+    intentionally not retried automatically because some recipients may
+    already have received the issue.
+    """
+
+    send_day = send_day.strip().lower()
+    if send_day not in {"monday", "wednesday"}:
+        raise ValueError("send_day must be 'monday' or 'wednesday'")
+
+    started_at = datetime.now(timezone.utc)
+
+    with get_connection() as connection:
+        if _is_postgres(connection):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO newsletter_issue_dispatches (
+                        issue_date, send_day, status, started_at
+                    ) VALUES (%s, %s, 'sending', %s)
+                    ON CONFLICT (issue_date) DO NOTHING
+                    RETURNING issue_date
+                    """,
+                    (issue_date, send_day, started_at),
+                )
+                return cursor.fetchone() is not None
+
+        cursor = connection.execute(
+            """
+            INSERT INTO newsletter_issue_dispatches (
+                issue_date, send_day, status, started_at
+            ) VALUES (?, ?, 'sending', ?)
+            ON CONFLICT (issue_date) DO NOTHING
+            """,
+            (issue_date.isoformat(), send_day, started_at.isoformat()),
+        )
+        return cursor.rowcount == 1
+
+
+def release_newsletter_issue(issue_date: date) -> None:
+    """Release a claim only when no recipient accepted the email."""
+
+    with get_connection() as connection:
+        if _is_postgres(connection):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    DELETE FROM newsletter_issue_dispatches
+                    WHERE issue_date = %s AND status = 'sending'
+                    """,
+                    (issue_date,),
+                )
+        else:
+            connection.execute(
+                """
+                DELETE FROM newsletter_issue_dispatches
+                WHERE issue_date = ? AND status = 'sending'
+                """,
+                (issue_date.isoformat(),),
+            )
+
+
+def _upsert_last_sent_article(
+    connection,
+    article: Article,
+    sent_day: str,
+    sent_at: datetime,
+) -> None:
+    values = (
+        str(article.title),
+        str(article.url),
+        sent_day,
+        sent_at,
+    )
+
+    if _is_postgres(connection):
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                INSERT INTO newsletter_last_sent_article (
+                    singleton_id, title, url, sent_day, sent_at
+                ) VALUES (1, %s, %s, %s, %s)
+                ON CONFLICT (singleton_id)
+                DO UPDATE SET
+                    title = EXCLUDED.title,
+                    url = EXCLUDED.url,
+                    sent_day = EXCLUDED.sent_day,
+                    sent_at = EXCLUDED.sent_at
+                """,
+                values,
+            )
+    else:
+        connection.execute(
+            """
+            INSERT INTO newsletter_last_sent_article (
+                singleton_id, title, url, sent_day, sent_at
+            ) VALUES (1, ?, ?, ?, ?)
+            ON CONFLICT (singleton_id)
+            DO UPDATE SET
+                title = excluded.title,
+                url = excluded.url,
+                sent_day = excluded.sent_day,
+                sent_at = excluded.sent_at
+            """,
+            (
+                values[0],
+                values[1],
+                values[2],
+                sent_at.isoformat(),
+            ),
+        )
+
+
+def finalize_newsletter_issue(
+    issue_date: date,
+    send_day: str,
+    sent_count: int,
+    failed_count: int,
+    article: Article | None,
+) -> None:
+    """
+    Mark a claimed issue sent/partial and update the single article reference
+    in the same database transaction. No recipient addresses or newsletter
+    content are retained.
+    """
+
+    send_day = send_day.strip().lower()
+    if send_day not in {"monday", "wednesday"}:
+        raise ValueError("send_day must be 'monday' or 'wednesday'")
+    if sent_count <= 0:
+        raise ValueError("sent_count must be greater than zero")
+    if failed_count < 0:
+        raise ValueError("failed_count cannot be negative")
+
+    status = "partial" if failed_count else "sent"
+    completed_at = datetime.now(timezone.utc)
+
+    with get_connection() as connection:
+        if _is_postgres(connection):
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE newsletter_issue_dispatches
+                    SET status = %s,
+                        completed_at = %s,
+                        sent_count = %s,
+                        failed_count = %s
+                    WHERE issue_date = %s AND status = 'sending'
+                    """,
+                    (
+                        status,
+                        completed_at,
+                        sent_count,
+                        failed_count,
+                        issue_date,
+                    ),
+                )
+                if cursor.rowcount != 1:
+                    raise RuntimeError("Newsletter issue claim was not found.")
+
+                if article is not None:
+                    _upsert_last_sent_article(
+                        connection,
+                        article,
+                        send_day,
+                        completed_at,
+                    )
+        else:
+            cursor = connection.execute(
+                """
+                UPDATE newsletter_issue_dispatches
+                SET status = ?,
+                    completed_at = ?,
+                    sent_count = ?,
+                    failed_count = ?
+                WHERE issue_date = ? AND status = 'sending'
+                """,
+                (
+                    status,
+                    completed_at.isoformat(),
+                    sent_count,
+                    failed_count,
+                    issue_date.isoformat(),
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise RuntimeError("Newsletter issue claim was not found.")
+
+            if article is not None:
+                _upsert_last_sent_article(
+                    connection,
+                    article,
+                    send_day,
+                    completed_at,
+                )
+
+
 def save_last_sent_article(article: Article, sent_day: str) -> None:
     """
     Replace the previous send reference with the article just emailed.
@@ -104,50 +305,8 @@ def save_last_sent_article(article: Article, sent_day: str) -> None:
         raise ValueError("sent_day must be 'monday' or 'wednesday'")
 
     sent_at = datetime.now(timezone.utc)
-    values = (
-        str(article.title),
-        str(article.url),
-        sent_day,
-        sent_at,
-    )
-
     with get_connection() as connection:
-        if _is_postgres(connection):
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    INSERT INTO newsletter_last_sent_article (
-                        singleton_id, title, url, sent_day, sent_at
-                    ) VALUES (1, %s, %s, %s, %s)
-                    ON CONFLICT (singleton_id)
-                    DO UPDATE SET
-                        title = EXCLUDED.title,
-                        url = EXCLUDED.url,
-                        sent_day = EXCLUDED.sent_day,
-                        sent_at = EXCLUDED.sent_at
-                    """,
-                    values,
-                )
-        else:
-            connection.execute(
-                """
-                INSERT INTO newsletter_last_sent_article (
-                    singleton_id, title, url, sent_day, sent_at
-                ) VALUES (1, ?, ?, ?, ?)
-                ON CONFLICT (singleton_id)
-                DO UPDATE SET
-                    title = excluded.title,
-                    url = excluded.url,
-                    sent_day = excluded.sent_day,
-                    sent_at = excluded.sent_at
-                """,
-                (
-                    values[0],
-                    values[1],
-                    values[2],
-                    sent_at.isoformat(),
-                ),
-            )
+        _upsert_last_sent_article(connection, article, sent_day, sent_at)
 
 
 def save_newsletter(
